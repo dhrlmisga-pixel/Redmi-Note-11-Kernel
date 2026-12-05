@@ -16,21 +16,15 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libelf-dev zip
-
-      - name: Setup Clang toolchain
-        run: |
-          mkdir -p ~/tc
-          git clone --depth=1 https://gitlab.com/ThankYouMario/android_prebuilts_clang-proton.git ~/tc/proton
+          sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libelf-dev zip clang llvm lld gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
 
       - name: Build kernel
         env:
           ARCH: arm64
           SUBARCH: arm64
-          PATH: /home/runner/tc/proton/bin:${PATH}
         run: |
           make -j$(nproc) O=out ARCH=arm64 spes-perf_defconfig
-          make -j$(nproc) O=out ARCH=arm64 CC=clang CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- Image.gz-dtb
+          make -j$(nproc) O=out ARCH=arm64 CC=clang LD=ld.lld CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- Image.gz-dtb
 
       - name: Upload kernel image artifact
         if: always()
