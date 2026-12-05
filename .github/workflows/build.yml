@@ -1,0 +1,42 @@
+name: Build Kernel spes
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: Neutrino_r05
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libelf-dev zip
+
+      - name: Setup Clang toolchain
+        run: |
+          mkdir -p ~/tc
+          git clone --depth=1 https://gitlab.com/ThankYouMario/android_prebuilts_clang-proton.git ~/tc/proton
+
+      - name: Build kernel
+        env:
+          ARCH: arm64
+          SUBARCH: arm64
+          PATH: /home/runner/tc/proton/bin:${PATH}
+        run: |
+          make -j$(nproc) O=out ARCH=arm64 spes-perf_defconfig
+          make -j$(nproc) O=out ARCH=arm64 CC=clang CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- Image.gz-dtb
+
+      - name: Upload kernel image artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: neutrino-spes-kernel
+          path: |
+            out/arch/arm64/boot/Image.gz-dtb
+            out/.config
