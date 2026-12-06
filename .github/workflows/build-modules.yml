@@ -1,0 +1,37 @@
+name: Build USBNET & SR9700 Modules
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-ko:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout kernel source
+        uses: actions/checkout@v4
+        with:
+          ref: Neutrino_r05
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison flex libssl-dev make clang lld llvm gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu cpio libelf-dev
+
+      - name: Prepare .config for SR9700 module
+        run: |
+          cp neutrino_r05.config .config
+          scripts/config --module CONFIG_USB_USBNET
+          scripts/config --module CONFIG_USB_NET_SR9700
+          make ARCH=arm64 LLVM=1 LLVM_IAS=1 olddefconfig
+
+      - name: Build modules only
+        run: |
+          make -j$(nproc) ARCH=arm64 LLVM=1 LLVM_IAS=1 modules
+
+      - name: Upload .ko artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: sr9700-modules
+          path: |
+            drivers/net/usb/usbnet.ko
+            drivers/net/usb/sr9700.ko
