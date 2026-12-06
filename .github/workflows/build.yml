@@ -1,3 +1,23 @@
+name: Build Kernel spes
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: Neutrino_r05
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libelf-dev zip clang llvm lld gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
+
       - name: Build kernel
         env:
           ARCH: arm64
