@@ -1,38 +1,49 @@
-name: Build Kernel spes
+name: Nova build
 
 on:
+  push:
+    branches: [Neutrino_r05]
   workflow_dispatch:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
-
+    runs-on: ubuntu-24.04
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          ref: Neutrino_r05
+      - uses: actions/checkout@v4
 
-      - name: Install build dependencies
+      - name: deps
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libelf-dev zip clang llvm lld gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
+          sudo apt-get install -y bc bison flex clang-15 lld-15 llvm-15 \
+            libssl-dev libelf-dev build-essential zip cpio binutils git \
+            zstd lz4 device-tree-compiler gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
+          for t in clang ld.lld llvm-ar llvm-nm llvm-objcopy llvm-strip; do
+            sudo ln -sf /usr/bin/$t-15 /usr/local/bin/$t
+          done
 
-      - name: Build kernel
-        env:
-          ARCH: arm64
-          SUBARCH: arm64
+      - name: build
         run: |
-          make -j$(nproc) O=out ARCH=arm64 spes-perf_defconfig
-          make -j$(nproc) O=out ARCH=arm64 CC=clang LD=ld.lld CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- Image.gz-dtb
-          gzip -n -9 -c out/arch/arm64/boot/Image > out/arch/arm64/boot/Image.gz
+          make O=out ARCH=arm64 \
+            CC=clang-15 LD=ld.lld-15 AR=llvm-ar-15 NM=llvm-nm-15 \
+            OBJCOPY=llvm-objcopy-15 OBJDUMP=llvm-objdump-15 STRIP=llvm-strip-15 \
+            CLANG_TRIPLE=aarch64-linux-gnu- \
+            CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_COMPAT=arm-linux-gnueabi- \
+            -Wno-error=unused-function spes-perf_defconfig
+          make O=out ARCH=arm64 \
+            CC=clang-15 LD=ld.lld-15 AR=llvm-ar-15 NM=llvm-nm-15 \
+            OBJCOPY=llvm-objcopy-15 OBJDUMP=llvm-objdump-15 STRIP=llvm-strip-15 \
+            CLANG_TRIPLE=aarch64-linux-gnu- \
+            CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_COMPAT=arm-linux-gnueabi- \
+            -Wno-error=unused-function KBUILD_BUILD_USER=Nova:3 \
+            KBUILD_BUILD_HOST=kernelinator -j$(nproc)
 
-      - name: Upload kernel image artifact
-        if: always()
-        uses: actions/upload-artifact@v4
+      - name: pack
+        run: |
+          git clone --depth=1 -b spes https://github.com/Madara273/AnyKernel3.git AnyKernel3
+          cp out/arch/arm64/boot/Image.gz out/arch/arm64/boot/dtbo.img AnyKernel3/
+          cd AnyKernel3 && zip -r9 ../nova-$(date +%Y%m%d-%H%M).zip * -x README.md
+
+      - uses: actions/upload-artifact@v4
         with:
-          name: neutrino-spes-kernel
-          path: |
-            out/arch/arm64/boot/Image.gz
-            out/arch/arm64/boot/Image.gz-dtb
-            out/.config
+          name: nova-kernel
+          path: nova-*.zip
